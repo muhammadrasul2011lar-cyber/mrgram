@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="UTF-8">
+<title>MR Gram</title>
+<style>
+body {
+  font-family: Arial, sans-serif;
+  background: #e5ddd5;
+  margin: 0;
+  height: 100vh;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+#chat-container {
+  display: flex;
+  flex-direction: column;
+  width: 95%;
+  max-width: 800px;
+  height: 95vh;
+  border-radius: 15px;
+  overflow: hidden;
+  background: #f0f2f5;
+  box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+  position: relative;
+}
+#chat-header {
+  background-color: #008069; /* green */
+  color: #fff;
+  padding: 15px;
+  font-size: 20px;
+  font-weight: bold;
+  text-align: center;
+  position: relative;
+}
+#trash-btn {
+  position: absolute;
+  right: 15px;
+  top: 50%;
+  transform: translateY(-50%);
+  background: transparent;
+  border: none;
+  cursor: pointer;
+}
+#trash-btn svg { fill: #fff; width: 20px; height: 20px; }
+#chat {
+  flex: 1;
+  padding: 15px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  background: #e5ddd5;
+}
+.date-divider {
+  text-align: center;
+  margin: 10px 0;
+  font-size: 12px;
+  color: #555;
+}
+.message {
+  padding: 10px 15px;
+  border-radius: 15px;
+  margin: 5px 0;
+  max-width: 75%;
+  word-wrap: break-word;
+  line-height: 1.4;
+  font-size: 15px;
+  display: flex;
+  flex-direction: column;
+}
+.message .from-name { font-size: 12px; color: #555; margin-bottom: 3px; }
+.message span.time { font-size: 10px; color: #555; align-self: flex-end; margin-top: 5px; }
+.message.self { background: #dcf8c6; align-self: flex-start; }
+.message.other { background: #fff; align-self: flex-end; }
+#input-area {
+  display: flex;
+  padding: 10px;
+  background: #f0f2f5;
+}
+#message {
+  flex: 1;
+  padding: 14px 10px;
+  border-radius: 25px;
+  border: 1px solid #ccc;
+  font-size: 16px;
+  outline: none;
+}
+#send-btn {
+  margin-left: 5px;
+  padding: 15px;
+  border: none;
+  background: #4caf50;
+  color: #fff;
+  border-radius: 50%;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+#send-btn:hover { background: #45a049; }
+#send-btn svg { width: 20px; height: 20px; fill: #fff; }
+/* ===== Modal ===== */
+#modal {
+  position: fixed;
+  top: 0; left: 0; right: 0; bottom: 0;
+  background: rgba(0,0,0,0.5);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  z-index: 10;
+}
+#modal-content {
+  background: #fff;
+  padding: 20px;
+  border-radius: 15px;
+  max-width: 400px;
+  width: 90%;
+  text-align: center;
+}
+#modal-content input {
+  width: 80%;
+  padding: 10px;
+  margin: 10px 0;
+  border-radius: 10px;
+  border: 1px solid #ccc;
+  font-size: 16px;
+}
+#modal-content button {
+  padding: 10px 20px;
+  background: #008069;
+  color: #fff;
+  border: none;
+  border-radius: 10px;
+  cursor: pointer;
+}
+#modal-content button:hover { background: #006d55; }
+@media(max-width:600px){ #chat-container { width:100%; height:100vh; border-radius:0; } }
+</style>
+</head>
+<body>
+
+<div id="chat-container">
+  <div id="chat-header">
+    MR Gram
+    <button id="trash-btn">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+        <path d="M3 6h18v2H3V6zm2 3h14l-1.5 12.5a1 1 0 0 1-1 .5H7a1 1 0 0 1-1-.5L4 9zm5 0v10h2V9H9zm4 0v10h2V9h-2z"/>
+      </svg>
+    </button>
+  </div>
+  <div id="chat"></div>
+  <div id="input-area">
+    <input type="text" id="message" placeholder="Xabarni kiriting">
+    <button id="send-btn">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+        <path d="M2 21l21-9L2 3v7l15 2-15 2z"/>
+      </svg>
+    </button>
+  </div>
+</div>
+
+<!-- Modal -->
+<div id="modal" style="display:none;">
+  <div id="modal-content">
+    <div id="modal-title">Parol kiriting yoki yarating</div>
+    <input type="password" id="modal-input" placeholder="Parol">
+    <br>
+    <button id="modal-btn">Kirish</button>
+    <div id="modal-error" style="color:red; margin-top:5px; display:none;">Xato parol</div>
+  </div>
+</div>
+
+<script>
+const chatDiv = document.getElementById('chat');
+const input = document.getElementById('message');
+let messages = JSON.parse(localStorage.getItem('chatMessages')) || [];
+
+const modal = document.getElementById('modal');
+const modalInput = document.getElementById('modal-input');
+const modalBtn = document.getElementById('modal-btn');
+const modalError = document.getElementById('modal-error');
+
+const trashBtn = document.getElementById('trash-btn');
+
+let savedPassword = localStorage.getItem('chatPassword') || null;
+
+// Check password on load
+function showModal(newUser=false){
+  modal.style.display = 'flex';
+  modalInput.value = '';
+  modalInput.focus();
+  modalError.style.display = 'none';
+  modalBtn.onclick = ()=>{
+    const val = modalInput.value.trim();
+    if(val==='') return;
+    if(!savedPassword || newUser){
+      localStorage.setItem('chatPassword', val);
+      savedPassword = val;
+      modal.style.display='none';
+    } else {
+      if(val === savedPassword){
+        modal.style.display='none';
+      } else {
+        modalError.style.display='block';
+      }
+    }
+    renderMessages();
+  }
+}
+
+if(!savedPassword){
+  showModal(true);
+} else {
+  showModal(false);
+}
+
+// Send message
+document.getElementById('send-btn').onclick = async () => {
+  let textVal = input.value.trim();
+  if(!textVal) return;
+  const words = textVal.split(" ");
+  let type = "1p";
+  let name = "";
+  let msg = "";
+  if(words[0]==="1p" || words[0]==="2p"){
+    type = words[0];
+    name = words[1] || "";
+    msg = words.slice(2).join(" ");
+  } else {
+    type = "1p";
+    name = words[0];
+    msg = words.slice(1).join(" ");
+  }
+  if(!name || !msg) return;
+  const now = new Date();
+  const dateStr = now.getDate() + "-" + (now.getMonth()+1);
+  const timeStr = now.getHours().toString().padStart(2,'0')+":"+now.getMinutes().toString().padStart(2,'0');
+  const newMsg = {type,name,text:msg,date:dateStr,time:timeStr};
+  messages.push(newMsg);
+  localStorage.setItem('chatMessages', JSON.stringify(messages));
+  input.value='';
+  renderMessages();
+};
+
+// Render messages
+function renderMessages(){
+  chatDiv.innerHTML='';
+  let lastDate='';
+  messages.forEach(msg=>{
+    if(msg.date!==lastDate){
+      const dateDiv = document.createElement('div');
+      dateDiv.classList.add('date-divider');
+      dateDiv.textContent = msg.date;
+      chatDiv.appendChild(dateDiv);
+      lastDate=msg.date;
+    }
+    const msgDiv = document.createElement('div');
+    msgDiv.classList.add('message', msg.type==="1p" ? "self" : "other");
+    msgDiv.innerHTML=`<div class="from-name">${msg.name}dan yuborilgan xabar</div>${msg.text}<span class="time">${msg.time}</span>`;
+    chatDiv.appendChild(msgDiv);
+  });
+  chatDiv.scrollTop = chatDiv.scrollHeight;
+}
+
+// Trash button
+trashBtn.onclick = ()=>{
+  showModal(false);
+  modalBtn.onclick = ()=>{
+    const val = modalInput.value.trim();
+    if(val===savedPassword){
+      localStorage.removeItem('chatMessages');
+      modal.style.display='none';
+      messages=[];
+      renderMessages();
+    } else {
+      modalError.style.display='block';
+    }
+  }
+}
+</script>
+
+</body>
+</html>
